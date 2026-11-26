@@ -1,8 +1,38 @@
 const express=require("express");
 const app=express();
-const PORT=process.env.PORT||3000;
+const PORT=process.env.PORT||3001;
 
 app.use(express.static("public"));
+async function fetchWithRetry(url,retries=3)
+{
+    for(let attempt=1;attempt<=retries;attempt++)
+    {
+        try{
+            console.log(`API request attempt: ${attempt}`);
+            const response=await fetch(url);
+            if(response.ok){
+                return response;
+            }
+            if(response.status<500 && response.status!==429){
+                return response;
+            }
+            if(attempt===retries){
+                return response;
+            }
+            console.log("Temporary API error Retrying...");
+        }
+        catch(error)
+        {
+            if(attempt===retries){
+                throw error;
+            }
+            console.log("API connection failed. Retrying...",error.messsage);
+        }
+        const delay=1000*(2**(attempt-1));
+        console.log(`waiting ${delay/1000} seconds before retry...`);
+        await new Promise(resolve=>setTimeout(resolve,delay));
+    }
+}
 app.get("/api/weather",async(req,res)=>{
     try{
         const city=req.query.city;
@@ -11,7 +41,7 @@ app.get("/api/weather",async(req,res)=>{
             return res.status(400).json({error:"Please provide a city name."});
         }
         const geoUrl=`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
-        const geoResponse=await fetch(geoUrl);
+        const geoResponse=await fetchWithRetry(geoUrl);
         if(!geoResponse.ok)
         {
             throw new Error("Unable to connect to geocoding service.");
@@ -28,7 +58,7 @@ app.get("/api/weather",async(req,res)=>{
         const countryName=location.country;
 
         const weatherUrl=`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
-        const weatherResponse=await fetch(weatherUrl);
+        const weatherResponse=await fetchWithRetry(weatherUrl);
         if(!weatherResponse.ok)
         {
             throw new Error("Unable to connect to weather service.");
@@ -40,7 +70,7 @@ app.get("/api/weather",async(req,res)=>{
         let aqiStatus="Unavailable";
         try{
             const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi&timezone=auto`;
-            const aqiResponse=await fetch(aqiUrl);
+            const aqiResponse=await fetchWithRetry(aqiUrl);
             const aqiData=await aqiResponse.json();
             if(aqiResponse.ok && aqiData.current)
             {
