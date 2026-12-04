@@ -61,6 +61,10 @@ app.get("/api/weather",async(req,res)=>{
         const weatherResponse=await fetchWithRetry(weatherUrl);
         if(!weatherResponse.ok)
         {
+            console.log("Weather API status : ", weatherResponse.status);
+            console.log("Weather API status Text:", weatherResponse.statusText);
+            const errorBody=await weatherResponse.text();
+            console.log("Weather API error Response:", errorBody);
             throw new Error("Unable to connect to weather service.");
         }
         const weatherData=await weatherResponse.json();
